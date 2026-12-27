@@ -5,7 +5,7 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev --dotenv .env.local",
-    "generate": "nuxt generate",
+    "generate": "node scripts/prepare-prerender-routes.mjs && MPJ_STATIC_GENERATE=true nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare"
   },

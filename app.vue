@@ -22,7 +22,9 @@ const currentTheme = store.isDarkTheme ? "dark" : "light";
 colorMode.preference = currentTheme;
 theme.change(currentTheme);
 
-nuxtApp.hook("page:finish", () => {
-  window.scrollTo(0, 0);
-});
+if (import.meta.client) {
+  nuxtApp.hook("page:finish", () => {
+    window.scrollTo(0, 0);
+  });
+}
 </script>

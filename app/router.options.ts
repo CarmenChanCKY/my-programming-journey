@@ -6,7 +6,7 @@ const getComponent = (file: string) => {
 
 export default {
   // https://router.vuejs.org/api/interfaces/routeroptions.html#routes
-  hashMode: true,
+  hashMode: false,
   scrollBehaviorType: "smooth",
   routes: (_routes) => [
     {

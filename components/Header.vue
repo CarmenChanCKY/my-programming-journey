@@ -83,7 +83,9 @@ watch(
       headerClass.value = "simple";
     } else {
       headerClass.value = "full";
-      changeResponsiveHeader(window.innerWidth);
+      if (import.meta.client) {
+        changeResponsiveHeader(window.innerWidth);
+      }
     }
   },
   { immediate: true }

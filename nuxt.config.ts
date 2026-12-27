@@ -1,4 +1,20 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { existsSync, readFileSync } from "node:fs";
+
+const isStaticGenerate = process.env.MPJ_STATIC_GENERATE === "true";
+const staticPostRoutes = isStaticGenerate
+  ? (() => {
+      const routesPath = new URL("./.prerender-routes.json", import.meta.url);
+      if (!existsSync(routesPath)) {
+        throw new Error(
+          "Missing .prerender-routes.json. Run `npm run generate` to prepare article routes.",
+        );
+      }
+
+      return JSON.parse(readFileSync(routesPath, "utf8")) as string[];
+    })()
+  : [];
+
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   devtools: { enabled: true },
@@ -55,8 +71,26 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       backendUrl: "",
+      siteUrl: "https://myprogrammingjourney.ckying.com",
     },
   },
+  nitro: isStaticGenerate
+    ? {
+        prerender: {
+          routes: [
+            "/",
+            "/category/",
+            "/tags/",
+            "/archive/",
+            ...staticPostRoutes,
+          ],
+          crawlLinks: false,
+          failOnError: true,
+          concurrency: 1,
+          interval: 1500,
+        },
+      }
+    : undefined,
   modules: [
     "vuetify-nuxt-module",
     "@nuxtjs/color-mode",

@@ -7,6 +7,10 @@ export default defineNuxtPlugin({
     const router = useRouter();
 
     router.beforeEach(() => {
+      if (!import.meta.client) {
+        return;
+      }
+
       if (timeCounter !== null) {
         clearTimeout(timeCounter);
         timeCounter = null;
@@ -23,6 +27,10 @@ export default defineNuxtPlugin({
         typeof meta.fullHeader === "boolean"
       ) {
         persistentStore.setFullHeader(meta.fullHeader);
+      }
+
+      if (!import.meta.client) {
+        return;
       }
 
       timeCounter = setTimeout(() => {
