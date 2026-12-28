@@ -1,0 +1,93 @@
+name: Generate and deploy static blog
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: digitalocean-static-deploy
+  cancel-in-progress: false
+
+jobs:
+  generate-and-deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate static blog
+        env:
+          NUXT_PUBLIC_BACKEND_URL: ${{ vars.NUXT_PUBLIC_BACKEND_URL }}
+          NUXT_PUBLIC_SITE_URL: ${{ vars.NUXT_PUBLIC_SITE_URL }}
+        run: |
+          set -euo pipefail
+          : "${NUXT_PUBLIC_BACKEND_URL:?Set the NUXT_PUBLIC_BACKEND_URL repository variable}"
+          : "${NUXT_PUBLIC_SITE_URL:?Set the NUXT_PUBLIC_SITE_URL repository variable}"
+          npm run generate
+
+      - name: Install rsync
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rsync
+
+      - name: Prepare SSH authentication
+        env:
+          DO_SSH_PRIVATE_KEY: ${{ secrets.DO_SSH_PRIVATE_KEY }}
+          DO_KNOWN_HOSTS: ${{ secrets.DO_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${DO_SSH_PRIVATE_KEY:?Set the DO_SSH_PRIVATE_KEY repository secret}"
+          : "${DO_KNOWN_HOSTS:?Set the DO_KNOWN_HOSTS repository secret}"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DO_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$DO_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/id_ed25519" "$HOME/.ssh/known_hosts"
+
+      - name: Deploy static files
+        env:
+          DO_HOST: ${{ vars.DO_HOST }}
+          DO_USERNAME: ${{ vars.DO_USERNAME }}
+          DO_APP_DIR: ${{ vars.DO_APP_DIR }}
+          DO_SSH_PORT: ${{ vars.DO_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          : "${DO_HOST:?Set the DO_HOST repository variable}"
+          : "${DO_USERNAME:?Set the DO_USERNAME repository variable}"
+          : "${DO_APP_DIR:?Set the DO_APP_DIR repository variable}"
+
+          if [[ ! "$DO_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ ||
+                "$DO_APP_DIR" == "/" ||
+                "$DO_APP_DIR" == *".."* ]]; then
+            echo "DO_APP_DIR must be an absolute path without spaces or shell characters."
+            exit 1
+          fi
+          if [[ ! "$DO_SSH_PORT" =~ ^[0-9]+$ ]]; then
+            echo "DO_SSH_PORT must be a numeric TCP port."
+            exit 1
+          fi
+
+          ssh \
+            -i "$HOME/.ssh/id_ed25519" \
+            -p "$DO_SSH_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$DO_USERNAME@$DO_HOST" \
+            "mkdir -p '$DO_APP_DIR/frontend/.output/public'"
+
+          rsync --archive --compress --delete --delay-updates \
+            -e "ssh -i $HOME/.ssh/id_ed25519 -p $DO_SSH_PORT -o BatchMode=yes -o StrictHostKeyChecking=yes" \
+            .output/public/ \
+            "$DO_USERNAME@$DO_HOST:$DO_APP_DIR/frontend/.output/public/"
